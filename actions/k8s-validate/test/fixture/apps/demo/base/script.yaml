@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-script
+  annotations:
+    # ${1:-} is for the shell, not for Flux
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+data:
+  run.sh: |
+    echo "${1:-nothing}"

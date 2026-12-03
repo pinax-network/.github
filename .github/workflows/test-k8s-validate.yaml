@@ -1,0 +1,54 @@
+name: Test k8s-validate
+
+on:
+  push:
+    branches: [main]
+    paths: ["actions/k8s-validate/**", ".github/workflows/test-k8s-validate.yaml"]
+  pull_request:
+    paths: ["actions/k8s-validate/**", ".github/workflows/test-k8s-validate.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Every check against the fixture: unchanged it passes, each broken copy fails on the right check.
+  cases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: actions/k8s-validate/install.sh
+      - run: actions/k8s-validate/test/run.sh
+
+  # The action itself, as a calling repository uses it, on the fixture.
+  action:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # validate.sh validates a repository: make the fixture one.
+      - name: Turn the fixture into a repository
+        run: |
+          cp -R actions/k8s-validate/test/fixture "$RUNNER_TEMP/fixture"
+          cd "$RUNNER_TEMP/fixture"
+          git init -q && git add -A
+          git -c user.email=ci@example.com -c user.name=ci commit -qm fixture
+
+      - uses: ./actions/k8s-validate
+        with:
+          working-directory: ${{ runner.temp }}/fixture
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: shellcheck actions/k8s-validate/*.sh actions/k8s-validate/test/run.sh
