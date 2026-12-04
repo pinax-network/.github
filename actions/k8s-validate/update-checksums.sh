@@ -34,6 +34,9 @@ for arch in amd64 arm64; do
   [[ "$arch" == arm64 ]] && kl_asset="kube-linter-linux_arm64.tar.gz"
   pin "KUBE_LINTER_SHA256_$ARCH" stackrox/kube-linter "$KUBE_LINTER_VERSION" "$kl_asset"
   pin "YQ_SHA256_$ARCH" mikefarah/yq "$YQ_VERSION" "yq_linux_$arch"
+  gl_arch=x64
+  [[ "$arch" == arm64 ]] && gl_arch=arm64
+  pin "GITLEAKS_SHA256_$ARCH" gitleaks/gitleaks "$GITLEAKS_VERSION" "gitleaks_${GITLEAKS_VERSION#v}_linux_${gl_arch}.tar.gz"
   pin "FLUX_CLI_SHA256_$ARCH" fluxcd/flux2 "$FLUX_CLI_VERSION" "flux_${FLUX_CLI_VERSION#v}_linux_$arch.tar.gz"
 done
 git -C "$here" diff --stat -- versions.env

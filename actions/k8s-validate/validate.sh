@@ -12,10 +12,11 @@
 #   5. lint        kube-linter passes on what step 3 renders
 #   6. encryption  files that .sops.yaml encrypts are encrypted, every Secret manifest is encrypted, and no
 #                  encrypted file keeps a credential-like key in plain text
+#   7. leaks       gitleaks finds no secret in the tracked files
 #
 # Settings come from the environment, else from the settings file (CONFIG, default .github/k8s-validate.env,
 # KEY=VALUE lines), else from the defaults below. Needs bash 4+, git, curl, kustomize, kubeconform, yq (v4),
-# flux and kube-linter.
+# flux, kube-linter and gitleaks.
 set -euo pipefail
 
 if ((BASH_VERSINFO[0] < 4)); then
@@ -31,7 +32,8 @@ cd "${WORKING_DIRECTORY:-$(git rev-parse --show-toplevel)}"
 
 settings=(
   ROOTS_DIR VARS_DIR ROOTS KUSTOMIZE_FLAGS KUBERNETES_VERSION FLUX_VERSION CRD_CATALOG_REF SCHEMA_LOCATIONS
-  SKIP_KINDS SOURCES KUBE_LINTER KUBE_LINTER_CONFIG CHECK_ENCRYPTION SECRET_KEY_PATTERN EXCLUDE
+  SKIP_KINDS SOURCES KUBE_LINTER KUBE_LINTER_CONFIG CHECK_ENCRYPTION SECRET_KEY_PATTERN GITLEAKS GITLEAKS_CONFIG
+  EXCLUDE
 )
 CONFIG="${CONFIG:-.github/k8s-validate.env}"
 if [[ -f "$CONFIG" ]]; then
@@ -80,6 +82,10 @@ KUBE_LINTER_CONFIG="${KUBE_LINTER_CONFIG:-}"
 CHECK_ENCRYPTION="${CHECK_ENCRYPTION:-true}"
 # Keys that must not be left in plain text in an encrypted file (case-insensitive, yq/Go regular expression).
 SECRET_KEY_PATTERN="${SECRET_KEY_PATTERN:-pass|secret|token|credential|private|api_?key|access_?key|auth_?key|signing_?key|^key$|_key$|dsn}"
+GITLEAKS="${GITLEAKS:-true}"
+# Default: .gitleaks.toml at the root of the repository if there is one, else gitleaks's built-in rules.
+# Silence a single finding with its fingerprint in .gitleaksignore.
+GITLEAKS_CONFIG="${GITLEAKS_CONFIG:-}"
 # Extended regular expression of tracked paths that steps 1, 2 and 6 ignore.
 EXCLUDE="${EXCLUDE:-}"
 
@@ -88,6 +94,10 @@ for tool in git curl kustomize kubeconform yq flux; do
 done
 if [[ "$KUBE_LINTER" == true ]] && ! command -v kube-linter > /dev/null; then
   echo "k8s-validate needs kube-linter on PATH (or KUBE_LINTER=false)" >&2
+  exit 2
+fi
+if [[ "$GITLEAKS" == true ]] && ! command -v gitleaks > /dev/null; then
+  echo "k8s-validate needs gitleaks on PATH (or GITLEAKS=false)" >&2
   exit 2
 fi
 if ! yq --version 2>&1 | grep -q 'version v4'; then
@@ -114,13 +124,13 @@ failures=()
 group() { if $in_actions; then echo "::group::$*"; else echo "== $*"; fi; }
 endgroup() { if $in_actions; then echo "::endgroup::"; fi; }
 
-# fail <check> <message> [file]: records a failure, annotated on the file in GitHub Actions.
+# fail <check> <message> [file [line]]: records a failure, annotated on the file in GitHub Actions.
 fail() {
   failures+=("$1: $2")
   if $in_actions; then
     local msg="${2//'%'/'%25'}"
     msg="${msg//$'\n'/'%0A'}"
-    echo "::error title=k8s-validate ${1}${3:+,file=$3}::$msg"
+    echo "::error title=k8s-validate ${1}${3:+,file=$3}${4:+,line=$4}::$msg"
   else
     echo "FAIL [$1] $2" >&2
   fi
@@ -462,6 +472,36 @@ if [[ "$CHECK_ENCRYPTION" == true ]]; then
     fi
   done < <(tracked)
   echo "done"
+  endgroup
+fi
+
+# --- 7. leaks -------------------------------------------------------------------------------------------
+
+if [[ "$GITLEAKS" == true ]]; then
+  group "leaks: gitleaks on the tracked files"
+  # A copy of the tracked files, so untracked files in a local checkout are not scanned and the result
+  # is the same as in CI. Findings are redacted, so a leaked secret is not copied into the CI log.
+  mkdir -p "$WORK/tree"
+  git ls-files -z | while IFS= read -r -d '' f; do [[ -e "$f" || -L "$f" ]] && printf '%s\0' "$f"; done |
+    tar --null -T - -cf - | tar -xf - -C "$WORK/tree"
+  gl_flags=(dir . --redact --no-banner --exit-code 0 --report-format json --report-path "$WORK/gitleaks.json")
+  if [[ -n "$GITLEAKS_CONFIG" ]]; then
+    gl_config="$GITLEAKS_CONFIG"
+    [[ "$gl_config" == /* ]] || gl_config="$PWD/$gl_config"
+    gl_flags+=(--config "$gl_config")
+  fi
+  echo "config: ${GITLEAKS_CONFIG:-$( [[ -f .gitleaks.toml ]] && echo .gitleaks.toml || echo built-in rules)}"
+  if ! (cd "$WORK/tree" && env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks "${gl_flags[@]}") \
+      > "$WORK/gitleaks.log" 2>&1; then
+    cat "$WORK/gitleaks.log"
+    fail leaks "gitleaks did not run, see the log"
+  else
+    while IFS=$'\t' read -r file line rule fingerprint; do
+      [[ -n "$file" ]] || continue
+      fail leaks "$file:$line: possible secret ($rule). Remove it and rotate it, encrypt it with SOPS, or if it is not a secret add $fingerprint to .gitleaksignore" "$file" "$line"
+    done < <(yq -p json -o tsv e '.[] | [.File, .StartLine, .RuleID, .Fingerprint]' "$WORK/gitleaks.json")
+    echo "$(yq -p json e 'length' "$WORK/gitleaks.json") findings"
+  fi
   endgroup
 fi
 

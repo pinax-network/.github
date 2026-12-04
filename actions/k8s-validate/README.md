@@ -12,6 +12,12 @@ settings, so CI holds no surprises.
 | `schema` | an object kubeconform rejects, built-in kinds and CRDs alike; **a kind without a schema fails** unless listed in `SKIP_KINDS` |
 | `lint` | a kube-linter finding on the rendered objects |
 | `encryption` | a file a `.sops.yaml` rule covers that is not encrypted; a Secret manifest with a value that is not encrypted, checked per document; a credential-like key left in plain text in an encrypted file |
+| `leaks` | a secret [gitleaks](https://github.com/gitleaks/gitleaks) finds in the tracked files, encrypted or not: a token, a private key, a password hash in a patch |
+
+The `leaks` check scans the files as they are, not the git history: a secret that was ever pushed has to be
+rotated anyway. Findings are redacted in the log. To accept one that is not a secret, add the fingerprint the
+failure names to `.gitleaksignore`, with a comment saying why; for broader rules, add a `.gitleaks.toml`
+(`[extend] useDefault = true` keeps the built-in ones).
 
 ## How it follows Flux
 
@@ -88,6 +94,8 @@ An environment variable of the same name overrides the file; an unknown key is a
 | `KUBE_LINTER_CONFIG` | first of `.kube-linter.yaml`, `.kube-linter.yml`, `kube-linter.yaml`, `kube-linter.yml` | kube-linter configuration; none means its built-in checks. |
 | `CHECK_ENCRYPTION` | `true` | `false` skips the encryption check. |
 | `SECRET_KEY_PATTERN` | `pass\|secret\|token\|credential\|private\|api_?key\|…` | Case-insensitive pattern of keys that must not stay in plain text in an encrypted file. |
+| `GITLEAKS` | `true` | `false` skips the leaks check. |
+| `GITLEAKS_CONFIG` | `.gitleaks.toml` if present | gitleaks configuration; none means its built-in rules. `.gitleaksignore` at the root is always read. |
 | `EXCLUDE` | | Extended regular expression of paths the `yaml`, `build` and `encryption` checks ignore. |
 
 Example, from k8s-cloud-backend:
@@ -108,7 +116,7 @@ INTERNAL_DOMAIN=pinax.io
 
 ## Running it locally
 
-Needs bash 4+, git, curl, kustomize, kubeconform, kube-linter, yq v4 and flux on `PATH`. From anywhere in the
+Needs bash 4+, git, curl, kustomize, kubeconform, kube-linter, yq v4, flux and gitleaks on `PATH`. From anywhere in the
 repository, run the script at the commit the workflow pins:
 
 ```sh

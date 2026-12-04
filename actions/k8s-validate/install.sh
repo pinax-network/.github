@@ -52,7 +52,13 @@ fetch "https://github.com/fluxcd/flux2/releases/download/${FLUX_CLI_VERSION}/flu
   "$(sha FLUX_CLI)" "$tmp/flux.tar.gz"
 tar -xzf "$tmp/flux.tar.gz" -C "$bin" flux
 
+gl_arch=x64
+[[ "$arch" == arm64 ]] && gl_arch=arm64
+fetch "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_${gl_arch}.tar.gz" \
+  "$(sha GITLEAKS)" "$tmp/gitleaks.tar.gz"
+tar -xzf "$tmp/gitleaks.tar.gz" -C "$bin" gitleaks
+
 if [[ -n "${GITHUB_PATH:-}" ]]; then
   echo "$bin" >> "$GITHUB_PATH"
 fi
-echo "installed kustomize $KUSTOMIZE_VERSION, kubeconform $KUBECONFORM_VERSION, kube-linter $KUBE_LINTER_VERSION, yq $YQ_VERSION, flux $FLUX_CLI_VERSION into $bin"
+echo "installed kustomize $KUSTOMIZE_VERSION, kubeconform $KUBECONFORM_VERSION, kube-linter $KUBE_LINTER_VERSION, yq $YQ_VERSION, flux $FLUX_CLI_VERSION, gitleaks $GITLEAKS_VERSION into $bin"

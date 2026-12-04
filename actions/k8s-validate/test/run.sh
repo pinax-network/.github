@@ -198,6 +198,17 @@ sops:
   version: 3.11.0
 EOF'
 
+# A fake key, assembled here so that no secret-looking literal is committed.
+leak='key="$(printf "%s%s%s" "q8Xv2LmN" "7rTz4KpW" "9sYb3HdF")"; printf "data:\n  api_key: \"%s\"\n" "$key$key" > apps/demo/base/settings.yaml'
+
+case_ leaked-key leaks "$leak"
+
+case_ leaked-key-ignored ok \
+  "$leak"'; printf "# not a secret: test fixture\napps/demo/base/settings.yaml:generic-api-key:2\n" > .gitleaksignore'
+
+case_ leaked-key-custom-rules ok \
+  "$leak"'; printf "[extend]\nuseDefault = true\n[[allowlists]]\npaths = [\x27^apps/demo/base/settings\\\\.yaml\x24\x27]\n" > .gitleaks.toml'
+
 case_ unknown-setting config \
   'echo "KUBERNETS_VERSION=v1.34.1" >> .github/k8s-validate.env'
 
