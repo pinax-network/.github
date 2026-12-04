@@ -247,12 +247,15 @@ substitute() {
 
 declare -A visited=()
 roots_validated=0
+vars_files=0
 
-# render <label> <dir> <varsfile or empty> <vars description>: builds a directory as Flux would, then
-# follows the Flux Kustomizations it creates.
+# render <label> <dir> <varsfile or empty> <root varsfile or empty> <vars description>: builds a directory
+# as Flux would, then follows the Flux Kustomizations it creates. A directory is rendered once per set of
+# variable values, so a Kustomization that points back at its own directory ends the recursion.
 render() {
-  local label="$1" dir="$2" vars="$3" from="$4"
-  local key="$dir|$vars"
+  local label="$1" dir="$2" vars="$3" root_vars="$4" from="$5"
+  local key="$dir|"
+  [[ -n "$vars" ]] && key+="$(sort "$vars" | cksum)"
   [[ -n "${visited[$key]:-}" ]] && return 0
   visited[$key]=1
 
@@ -302,13 +305,15 @@ render() {
     has_postbuild="$(yq e '.spec.postBuild != null' <<< "$ks")"
     local child_vars=""
     if [[ "$has_postbuild" == true ]]; then
-      # substituteFrom: the root's runtime variables; substitute: its own, which take precedence.
-      child_vars="$WORK/vars-${#visited[@]}.env"
-      { [[ -n "$vars" ]] && cat "$vars"
+      # The root's runtime variables (substituteFrom flux-runtime-info), then its own substitute, which
+      # take precedence. Nothing is inherited from the Kustomizations in between: Flux does not either.
+      vars_files=$((vars_files + 1))
+      child_vars="$WORK/vars-$vars_files.env"
+      { [[ -n "$root_vars" ]] && cat "$root_vars"
         yq e '.spec.postBuild.substitute // {} | to_entries | .[] | .key + "=" + (.value | tostring)' <<< "$ks"
       } > "$child_vars"
     fi
-    render "$label > $ks_name" "$path" "$child_vars" "$from"
+    render "$label > $ks_name" "$path" "$child_vars" "$root_vars" "$from"
   done
 }
 
@@ -340,7 +345,7 @@ for root in "${roots[@]}"; do
     vars="$WORK/root-$(basename "$root").env"
     load_vars "$varsfile" > "$vars"
   fi
-  render "$root" "$root" "$vars" "${vars:+$varsfile}"
+  render "$root" "$root" "$vars" "$vars" "${vars:+$varsfile}"
 done
 endgroup
 
@@ -416,10 +421,13 @@ if [[ "$CHECK_ENCRYPTION" == true ]]; then
       done < <(tracked | grep -E -- "$re" || true)
     done < <(yq e '.creation_rules[].path_regex // ""' .sops.yaml)
   fi
-  # Every Secret manifest with data.
+  # Every Secret manifest, value by value: SOPS metadata elsewhere in the file says nothing about the
+  # other documents in it.
   while IFS= read -r f; do
-    has_sops "$f" && continue
-    names="$(yq e 'select(.kind == "Secret" and ((.data // {}) + (.stringData // {}) | length) > 0) | .metadata.name' "$f" 2>/dev/null | grep -v '^---$' || true)"
+    names="$(yq e 'select(.kind == "Secret")
+      | select([((.data // {}), (.stringData // {})) | .[]
+          | select(. != null and . != "" and (tostring | test("^ENC\\[") | not))] | length > 0)
+      | .metadata.name' "$f" 2>/dev/null | grep -v '^---$' || true)"
     [[ -n "$names" ]] && fail encryption "$f has a Secret with data that is not encrypted: ${names//$'\n'/, }" "$f"
   done < <(tracked '*.yaml' '*.yml')
   # Credential-like keys left in plain text in encrypted files, for instance by an encrypted_regex that
@@ -435,7 +443,9 @@ if [[ "$CHECK_ENCRYPTION" == true ]]; then
       *.yaml | *.yml | *.json)
         fmt=yaml
         [[ "$f" == *.json ]] && fmt=json
-        plain="$(yq -p "$fmt" e "[.. | select(tag == \"!!str\" and . != \"\" and (test(\"^ENC\\\\[\") | not))
+        # Numbers too (password: 123456). Booleans are flags, not credentials (private: true).
+        plain="$(yq -p "$fmt" e "[.. | select((tag == \"!!str\" or tag == \"!!int\" or tag == \"!!float\")
+            and . != \"\" and (tostring | test(\"^ENC\\\\[\") | not))
           | select((path | .[0]) != \"sops\")
           | select(path | .[-1] | tostring | test(\"(?i)$SECRET_KEY_PATTERN\"))
           | path | map(tostring) | join(\".\")] | .[]" "$f" 2>/dev/null | grep -v '^---$' || true)"

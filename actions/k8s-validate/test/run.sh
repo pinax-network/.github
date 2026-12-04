@@ -54,6 +54,55 @@ case_ runtime-variable-missing flux \
 case_ flux-path-missing flux \
   'sed -i.bak "s#apps/demo/\${ENVIRONMENT}#apps/missing/\${ENVIRONMENT}#" deploy/base/demo.yaml && rm deploy/base/demo.yaml.bak'
 
+# A root that manages itself, as flux-system does: rendered again with the same variables, it must stop.
+case_ self-reference ok '
+cat > deploy/prod/self.yaml <<EOF
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: self
+  namespace: flux-system
+spec:
+  interval: 5m
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: fixture
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: flux-runtime-info
+  path: ./deploy/prod
+EOF
+echo "  - self.yaml" >> deploy/prod/kustomization.yaml'
+
+# A Kustomization without postBuild in between: the one below it still gets the runtime variables, and
+# nothing else.
+case_ runtime-variables-through-intermediate ok '
+mkdir deploy/nested
+cat > deploy/nested/kustomization.yaml <<EOF
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - demo.yaml
+EOF
+sed -e "s/name: demo$/name: demo-nested/" -e "s/APP: demo/APP: nested/" -e "s#\${ENVIRONMENT}#prod#" deploy/base/demo.yaml > deploy/nested/demo.yaml
+cat > deploy/base/nested.yaml <<EOF
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: nested
+  namespace: flux-system
+spec:
+  interval: 5m
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: fixture
+  path: ./deploy/nested
+EOF
+echo "  - nested.yaml" >> deploy/base/kustomization.yaml'
+
 case_ invalid-crd-field schema \
   'printf "  bogus: true\n" >> apps/demo/base/route.yaml'
 
@@ -76,6 +125,50 @@ case_ credential-in-plain-text encryption \
   'sed -i.bak "1i\\
 API_TOKEN=hunter2
 " apps/demo/prod/secrets/demo.env && rm apps/demo/prod/secrets/demo.env.bak'
+
+case_ encrypted-secret ok '
+cat > apps/demo/prod/secrets/token.yaml <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: token
+data:
+  token: ENC[AES256_GCM,data:ZmFrZQ==,iv:ZmFrZQ==,tag:ZmFrZQ==,type:str]
+sops:
+  mac: ENC[AES256_GCM,data:ZmFrZQ==,iv:ZmFrZQ==,tag:ZmFrZQ==,type:str]
+  version: 3.11.0
+EOF'
+
+# SOPS metadata in the file covers the first Secret only.
+case_ plaintext-secret-after-encrypted-one encryption '
+cat > apps/demo/prod/secrets/pull.yaml <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: encrypted
+data:
+  token: ENC[AES256_GCM,data:ZmFrZQ==,iv:ZmFrZQ==,tag:ZmFrZQ==,type:str]
+sops:
+  mac: ENC[AES256_GCM,data:ZmFrZQ==,iv:ZmFrZQ==,tag:ZmFrZQ==,type:str]
+  version: 3.11.0
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pull
+type: kubernetes.io/dockerconfigjson
+data:
+  .dockerconfigjson: eyJhdXRocyI6e319
+EOF'
+
+case_ numeric-credential-in-plain-text encryption '
+cat > apps/demo/prod/secrets/settings.yaml <<EOF
+host: db.example.com
+password: 123456
+sops:
+  mac: ENC[AES256_GCM,data:ZmFrZQ==,iv:ZmFrZQ==,tag:ZmFrZQ==,type:str]
+  version: 3.11.0
+EOF'
 
 case_ unknown-setting config \
   'echo "KUBERNETS_VERSION=v1.34.1" >> .github/k8s-validate.env'

@@ -17,17 +17,23 @@ digest() {
   echo "${d#sha256:}"
 }
 
-# set <VAR> <value>
-set_var() { sed -i.bak -E "s/^$1=.*/$1=$2/" "$file" && rm -f "$file.bak"; }
+# pin <VAR> <repo> <tag> <asset>: a failed digest stops the script before versions.env changes. (A
+# digest inside the arguments of set_var would only exit its command substitution.)
+pin() {
+  local var="$1" sum
+  sum="$(digest "$2" "$3" "$4")"
+  [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || { echo "bad digest for $2 $3 $4: $sum" >&2; exit 1; }
+  sed -i.bak -E "s/^$var=.*/$var=$sum/" "$file" && rm -f "$file.bak"
+}
 
 for arch in amd64 arm64; do
   ARCH="${arch^^}"
-  set_var "KUSTOMIZE_SHA256_$ARCH" "$(digest kubernetes-sigs/kustomize "kustomize/$KUSTOMIZE_VERSION" "kustomize_${KUSTOMIZE_VERSION}_linux_$arch.tar.gz")"
-  set_var "KUBECONFORM_SHA256_$ARCH" "$(digest yannh/kubeconform "$KUBECONFORM_VERSION" "kubeconform-linux-$arch.tar.gz")"
+  pin "KUSTOMIZE_SHA256_$ARCH" kubernetes-sigs/kustomize "kustomize/$KUSTOMIZE_VERSION" "kustomize_${KUSTOMIZE_VERSION}_linux_$arch.tar.gz"
+  pin "KUBECONFORM_SHA256_$ARCH" yannh/kubeconform "$KUBECONFORM_VERSION" "kubeconform-linux-$arch.tar.gz"
   kl_asset="kube-linter-linux.tar.gz"
   [[ "$arch" == arm64 ]] && kl_asset="kube-linter-linux_arm64.tar.gz"
-  set_var "KUBE_LINTER_SHA256_$ARCH" "$(digest stackrox/kube-linter "$KUBE_LINTER_VERSION" "$kl_asset")"
-  set_var "YQ_SHA256_$ARCH" "$(digest mikefarah/yq "$YQ_VERSION" "yq_linux_$arch")"
-  set_var "FLUX_CLI_SHA256_$ARCH" "$(digest fluxcd/flux2 "$FLUX_CLI_VERSION" "flux_${FLUX_CLI_VERSION#v}_linux_$arch.tar.gz")"
+  pin "KUBE_LINTER_SHA256_$ARCH" stackrox/kube-linter "$KUBE_LINTER_VERSION" "$kl_asset"
+  pin "YQ_SHA256_$ARCH" mikefarah/yq "$YQ_VERSION" "yq_linux_$arch"
+  pin "FLUX_CLI_SHA256_$ARCH" fluxcd/flux2 "$FLUX_CLI_VERSION" "flux_${FLUX_CLI_VERSION#v}_linux_$arch.tar.gz"
 done
 git -C "$here" diff --stat -- versions.env

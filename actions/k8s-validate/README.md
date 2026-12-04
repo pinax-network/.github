@@ -11,7 +11,7 @@ settings, so CI holds no surprises.
 | `flux` | a root, or a Flux Kustomization it creates from this repository, that does not build; a path that does not exist; a `${...}` that Flux would substitute although it is not a runtime variable |
 | `schema` | an object kubeconform rejects, built-in kinds and CRDs alike; **a kind without a schema fails** unless listed in `SKIP_KINDS` |
 | `lint` | a kube-linter finding on the rendered objects |
-| `encryption` | a file a `.sops.yaml` rule covers that is not encrypted; a Secret manifest with data that is not encrypted; a credential-like key left in plain text in an encrypted file |
+| `encryption` | a file a `.sops.yaml` rule covers that is not encrypted; a Secret manifest with a value that is not encrypted, checked per document; a credential-like key left in plain text in an encrypted file |
 
 ## How it follows Flux
 
