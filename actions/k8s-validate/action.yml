@@ -1,0 +1,32 @@
+name: Kubernetes manifest validation
+description: >-
+  Validates a Flux + Kustomize repository the way Flux applies it: builds, strict post-build substitution,
+  kubeconform with CRD schemas, kube-linter and SOPS encryption.
+
+inputs:
+  working-directory:
+    description: Root of the repository to validate, relative to the workspace.
+    default: "."
+  config:
+    description: Settings file, relative to working-directory. See README.md for the settings.
+    default: .github/k8s-validate.env
+  install-tools:
+    description: >-
+      Install kustomize, kubeconform, kube-linter, yq and flux at the versions of this action (versions.env).
+      Set to false to use the tools already on the runner.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Install tools
+      if: inputs.install-tools == 'true'
+      shell: bash
+      run: "$GITHUB_ACTION_PATH/install.sh"
+
+    - name: Validate
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        CONFIG: ${{ inputs.config }}
+      run: "$GITHUB_ACTION_PATH/validate.sh"

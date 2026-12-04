@@ -1,0 +1,5 @@
+# versions.env is sourced next to the scripts.
+external-sources=true
+source-path=SCRIPTDIR
+# These scripts handle Flux's ${...} as literal text all the time.
+disable=SC2016
