@@ -103,6 +103,31 @@ spec:
 EOF
 echo "  - nested.yaml" >> deploy/base/kustomization.yaml'
 
+# Two roots reach the same directory through a Kustomization without postBuild. Below it, the second root's
+# runtime variables must be checked too: stage lacks INTERNAL_DOMAIN.
+case_ shared-directory-second-root flux '
+mkdir deploy/shared deploy/stage
+sed -e "s/name: demo$/name: demo-shared/" -e "s#\${ENVIRONMENT}#prod#" deploy/base/demo.yaml > deploy/shared/demo.yaml
+printf "resources:\n  - demo.yaml\n" > deploy/shared/kustomization.yaml
+cat > deploy/prod/shared.yaml <<EOF
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: shared
+  namespace: flux-system
+spec:
+  interval: 5m
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: fixture
+  path: ./deploy/shared
+EOF
+echo "  - shared.yaml" >> deploy/prod/kustomization.yaml
+cp deploy/prod/shared.yaml deploy/stage/shared.yaml
+printf "resources:\n  - shared.yaml\n" > deploy/stage/kustomization.yaml
+grep -v INTERNAL_DOMAIN .github/k8s-validate/prod.env > .github/k8s-validate/stage.env'
+
 case_ invalid-crd-field schema \
   'printf "  bogus: true\n" >> apps/demo/base/route.yaml'
 
@@ -138,6 +163,9 @@ sops:
   mac: ENC[AES256_GCM,data:ZmFrZQ==,iv:ZmFrZQ==,tag:ZmFrZQ==,type:str]
   version: 3.11.0
 EOF'
+
+case_ plaintext-secret-json encryption \
+  'printf "{\"apiVersion\": \"v1\", \"kind\": \"Secret\", \"metadata\": {\"name\": \"plain\"}, \"stringData\": {\"token\": \"hunter2\"}}\n" > apps/demo/prod/secret.json'
 
 # SOPS metadata in the file covers the first Secret only.
 case_ plaintext-secret-after-encrypted-one encryption '

@@ -251,11 +251,15 @@ vars_files=0
 
 # render <label> <dir> <varsfile or empty> <root varsfile or empty> <vars description>: builds a directory
 # as Flux would, then follows the Flux Kustomizations it creates. A directory is rendered once per set of
-# variable values, so a Kustomization that points back at its own directory ends the recursion.
+# variable values and root runtime variables (which its descendants get), so a Kustomization that points
+# back at its own directory ends the recursion, and a directory two roots share is followed for each.
 render() {
   local label="$1" dir="$2" vars="$3" root_vars="$4" from="$5"
-  local key="$dir|"
-  [[ -n "$vars" ]] && key+="$(sort "$vars" | cksum)"
+  local key="$dir|" f
+  for f in "$vars" "$root_vars"; do
+    [[ -n "$f" ]] && key+="$(sort "$f" | cksum)"
+    key+="|"
+  done
   [[ -n "${visited[$key]:-}" ]] && return 0
   visited[$key]=1
 
@@ -424,12 +428,14 @@ if [[ "$CHECK_ENCRYPTION" == true ]]; then
   # Every Secret manifest, value by value: SOPS metadata elsewhere in the file says nothing about the
   # other documents in it.
   while IFS= read -r f; do
-    names="$(yq e 'select(.kind == "Secret")
+    fmt=yaml
+    [[ "$f" == *.json ]] && fmt=json
+    names="$(yq -p "$fmt" e 'select(.kind == "Secret")
       | select([((.data // {}), (.stringData // {})) | .[]
           | select(. != null and . != "" and (tostring | test("^ENC\\[") | not))] | length > 0)
       | .metadata.name' "$f" 2>/dev/null | grep -v '^---$' || true)"
     [[ -n "$names" ]] && fail encryption "$f has a Secret with data that is not encrypted: ${names//$'\n'/, }" "$f"
-  done < <(tracked '*.yaml' '*.yml')
+  done < <(tracked '*.yaml' '*.yml' '*.json')
   # Credential-like keys left in plain text in encrypted files, for instance by an encrypted_regex that
   # does not cover them.
   while IFS= read -r f; do
