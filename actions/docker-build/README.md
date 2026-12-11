@@ -25,7 +25,7 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: pinax-network/.github/actions/docker-build@<commit sha> # docker-build/v1.0.0
+      - uses: pinax-network/.github/actions/docker-build@<commit sha> # docker-build/v0.1.0
         with:
           # only needed when the build fetches private dependencies
           ssh-key: ${{ secrets.SSH_EOSN_DEPLOY_KEY }}
@@ -84,7 +84,7 @@ Build each target in its own matrix job and give all but the default one a suffi
             suffix: -debian
     steps:
       - uses: actions/checkout@v7
-      - uses: pinax-network/.github/actions/docker-build@<commit sha> # docker-build/v1.0.0
+      - uses: pinax-network/.github/actions/docker-build@<commit sha> # docker-build/v0.1.0
         with:
           target: ${{ matrix.target }}
           tag-suffix: ${{ matrix.suffix }}

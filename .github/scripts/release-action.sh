@@ -3,7 +3,7 @@
 # commits that changed the action since its previous release. Run by .github/workflows/release-action.yaml.
 #
 #   ACTION    directory name under actions/
-#   BUMP      patch, minor or major; ignored for the first release, which is v1.0.0
+#   BUMP      patch, minor or major; ignored for the first release, which is v0.1.0
 #   DRY_RUN   true prints the tag and the notes without creating anything
 #
 # Needs the full history and the tags (checkout with fetch-depth: 0) and, unless DRY_RUN, gh with GH_TOKEN.
@@ -24,7 +24,7 @@ commit="$(git rev-parse HEAD)"
 previous="$(git tag --list "$action/v*" | grep -E "^$action/v[0-9]+\.[0-9]+\.[0-9]+$" | sort -V | tail -n 1 || true)"
 
 if [[ -z "$previous" ]]; then
-  version="v1.0.0"
+  version="v0.1.0"
   range="HEAD"
 else
   if ! git merge-base --is-ancestor "$previous" HEAD; then

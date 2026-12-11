@@ -14,7 +14,7 @@ on:
           - docker-build
           - k8s-validate
       bump:
-        description: Version part to raise (the first release is always v1.0.0)
+        description: Version part to raise (the first release is always v0.1.0)
         required: true
         type: choice
         default: patch

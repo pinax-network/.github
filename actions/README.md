@@ -9,12 +9,12 @@ Composite actions shared by the Pinax repositories.
 
 ## Versions
 
-Each action is released on its own, with tags of the form `<action>/vX.Y.Z` (`k8s-validate/v1.2.0`) and a GitHub
+Each action is released on its own, with tags of the form `<action>/vX.Y.Z` (`k8s-validate/v0.2.0`) and a GitHub
 release per tag. There are no moving tags (`v1`, `latest`). Pin the commit of a release and name the tag in a
 comment:
 
 ```yaml
-- uses: pinax-network/.github/actions/k8s-validate@<commit sha> # k8s-validate/v1.2.0
+- uses: pinax-network/.github/actions/k8s-validate@<commit sha> # k8s-validate/v0.2.0
 ```
 
 The release notes hold that line ready to copy. Renovate then opens a PR when that action gets a new release, and
@@ -37,7 +37,10 @@ gh workflow run release-action.yaml -R pinax-network/.github -f action=k8s-valid
 | `minor` | A new input, setting or check that is off by default. |
 | `major` | A calling repository may have to change: a removed or renamed input, a check that is stricter by default. |
 
-The first release of an action is `v1.0.0`, whatever the bump. The workflow refuses to release an action that
-has not changed since its last release. `-f dry-run=true` prints the tag and the notes without creating them.
+The first release of an action is `v0.1.0`, whatever the bump. While an action is on `0.x`, release a change that
+calling repositories may have to follow as `minor`; `major` makes it `v1.0.0`.
+
+The workflow refuses to release an action that has not changed since its last release. `-f dry-run=true` prints
+the tag and the notes without creating them.
 
 A new action needs its name in the `action` options of the workflow.

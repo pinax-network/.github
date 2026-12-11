@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pinax-network/.github/actions/k8s-validate@<commit sha> # k8s-validate/v1.0.0
+      - uses: pinax-network/.github/actions/k8s-validate@<commit sha> # k8s-validate/v0.1.0
 ```
 
 Pin the commit of a [release](../README.md#versions), not `main`: a stricter check then reaches each repository
