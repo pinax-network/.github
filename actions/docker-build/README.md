@@ -25,11 +25,14 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
-      - uses: pinax-network/.github/actions/docker-build@main
+      - uses: pinax-network/.github/actions/docker-build@<commit sha> # docker-build/v0.1.0
         with:
           # only needed when the build fetches private dependencies
           ssh-key: ${{ secrets.SSH_EOSN_DEPLOY_KEY }}
 ```
+
+Pin the commit of a [release](../README.md#versions), not `main`: Renovate then opens a PR for each new release of
+the action.
 
 To also verify the image on pull requests, add `pull_request:` to the triggers and pass
 `push: ${{ github.event_name != 'pull_request' }}`.
@@ -81,7 +84,7 @@ Build each target in its own matrix job and give all but the default one a suffi
             suffix: -debian
     steps:
       - uses: actions/checkout@v7
-      - uses: pinax-network/.github/actions/docker-build@main
+      - uses: pinax-network/.github/actions/docker-build@<commit sha> # docker-build/v0.1.0
         with:
           target: ${{ matrix.target }}
           tag-suffix: ${{ matrix.suffix }}

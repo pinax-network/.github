@@ -1,0 +1,62 @@
+name: Release action
+
+# Tags one action as <action>/vX.Y.Z and creates its GitHub release. Every action has its own versions, so a
+# repository that uses one only gets a Renovate PR when that action is released, not for every commit to main
+# (profile/metrics.svg is committed every night). See actions/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Action to release
+        required: true
+        type: choice
+        options:
+          - docker-build
+          - k8s-validate
+      bump:
+        description: Version part to raise (the first release is always v0.1.0)
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      dry-run:
+        description: Only print the tag and the release notes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Two releases at once would compute the same next version.
+concurrency:
+  group: release-action
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Refuse any ref but the default branch
+        if: github.ref_name != github.event.repository.default_branch
+        run: |
+          echo "::error::release from the default branch"
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          # the previous tag and the commits since
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Release
+        env:
+          ACTION: ${{ inputs.action }}
+          BUMP: ${{ inputs.bump }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-action.sh

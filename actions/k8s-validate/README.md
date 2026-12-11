@@ -61,11 +61,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pinax-network/.github/actions/k8s-validate@<commit sha> # main
+      - uses: pinax-network/.github/actions/k8s-validate@<commit sha> # k8s-validate/v0.1.0
 ```
 
-Pin a commit, not `main`: a stricter check then reaches each repository through a Renovate PR instead of turning
-every repository red at once.
+Pin the commit of a [release](../README.md#versions), not `main`: a stricter check then reaches each repository
+through a Renovate PR instead of turning every repository red at once.
 
 | Input | Default | |
 |---|---|---|
